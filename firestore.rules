@@ -1,0 +1,217 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Since our user profiles are inside users/{userId}, the admin role check:
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Admin check function
+    function isSuperAdminEmail() {
+      return request.auth.token.email != null && request.auth.token.email.lower() == 'indrajitghosh449@gmail.com'.lower();
+    }
+
+    // User Validation
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() <= 255
+        && (data.get('displayName', '') == '' || (data.displayName is string && data.displayName.size() <= 128))
+        && data.role in ['user', 'admin']
+        && (data.createdAt is timestamp || data.createdAt is number)
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    // Booking Validation
+    function isValidBooking(data) {
+      return data.keys().hasAll(['userId', 'destination', 'travelDate', 'travelers', 'status', 'contactName', "contactPhone", 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.destination is string && data.destination.size() <= 255
+        && data.travelDate is string && data.travelDate.size() <= 50
+        && data.travelers is number && data.travelers > 0 && data.travelers <= 100
+        && data.status in ['pending', 'confirmed', 'cancelled']
+        && data.contactName is string && data.contactName.size() <= 128
+        && data.contactPhone is string && data.contactPhone.size() <= 50
+        && (data.createdAt is timestamp || data.createdAt is number)
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    // Package Validation
+    function isValidPackage(data) {
+      return data.keys().hasAll(['title', 'location', 'price', 'duration', 'type', 'budget', 'description', 'isActive', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() <= 128
+        && data.location is string && data.location.size() <= 128
+        && data.price is number && data.price >= 0
+        && data.duration is string && data.duration.size() <= 128
+        && data.type in ['Domestic', 'International']
+        && data.description is string && data.description.size() <= 5000
+        && (data.get('itineraryText', '') == '' || (data.itineraryText is string && data.itineraryText.size() <= 5000))
+        && (data.get('imageUrl', '') == '' || data.imageUrl is string)
+        && data.budget in ['Low', 'Medium', 'High']
+        && data.isActive is bool
+        && (data.createdAt is timestamp || data.createdAt is number)
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    // Discount Validation
+    function isValidDiscount(data) {
+      return data.keys().hasAll(['code', 'type', 'value', 'isActive', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() <= 50
+        && data.type in ['percentage', 'fixed']
+        && data.value is number && data.value >= 0
+        && data.isActive is bool
+        && (data.createdAt is timestamp || data.createdAt is number)
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    // Testimonial Validation
+    function isValidTestimonial(data) {
+      return data.keys().hasAll(['authorName', 'content', 'rating', 'isActive', 'createdAt', 'updatedAt'])
+        && data.authorName is string && data.authorName.size() <= 128
+        && data.content is string && data.content.size() <= 1000
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.isActive is bool
+        && (data.createdAt is timestamp || data.createdAt is number)
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    // Gallery Validation
+    function isValidGalleryImage(data) {
+      return data.keys().hasAll(['title', 'imageUrl', 'isActive', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() <= 128
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.isActive is bool
+        && (data.createdAt is timestamp || data.createdAt is number)
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    // Setting Validation
+    function isValidSetting(data) {
+      return data.keys().hasAll(['key', 'value', 'updatedAt'])
+        && data.key is string && data.key.size() <= 128
+        && data.value is string && data.value.size() <= 5000
+        && (data.updatedAt is timestamp || data.updatedAt is number);
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      // Users can create their own profile. On create, they MUST have 'user' role or if the user is Indrajit (the admin email) they can bootstrap as admin
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && (
+            (incoming().role == 'user') ||
+            (isSuperAdminEmail() && incoming().role == 'admin')
+           );
+           
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && (isAdmin() || (
+           request.auth.uid == userId 
+           && incoming().createdAt == existing().createdAt
+           && (
+             (incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+             (isSuperAdminEmail() && incoming().role == 'admin' && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+           )
+        ));
+
+      allow delete: if isAdmin() && isValidId(userId);
+      allow list: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        
+      allow update: if isSignedIn()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && (isAdmin() || (
+           existing().userId == request.auth.uid 
+           && incoming().userId == existing().userId
+           && incoming().status == existing().status
+           && incoming().createdAt == existing().createdAt
+           && incoming().diff(existing()).affectedKeys().hasOnly(['travelDate', 'travelers', 'destination', 'contactName', 'contactPhone', 'updatedAt'])
+        ));
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    match /packages/{packageId} {
+      // Public Read
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      
+      // Admin Write Only
+      allow create: if isAdmin()
+        && isValidId(packageId)
+        && isValidPackage(incoming());
+        
+      allow update: if isAdmin()
+        && isValidId(packageId)
+        && isValidPackage(incoming())
+        && incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    match /discounts/{discountId} {
+      allow list: if isAdmin();
+      allow get: if true; // Public can get by ID to validate
+      allow create: if isAdmin() && isValidId(discountId) && isValidDiscount(incoming());
+      allow update: if isAdmin() && isValidId(discountId) && isValidDiscount(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(discountId);
+    }
+
+    match /testimonials/{testimonialId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(testimonialId) && isValidTestimonial(incoming());
+      allow update: if isAdmin() && isValidId(testimonialId) && isValidTestimonial(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(testimonialId);
+    }
+
+    match /gallery/{imageId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(imageId) && isValidGalleryImage(incoming());
+      allow update: if isAdmin() && isValidId(imageId) && isValidGalleryImage(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(imageId);
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(settingId) && isValidSetting(incoming());
+      allow update: if isAdmin() && isValidId(settingId) && isValidSetting(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+  }
+}

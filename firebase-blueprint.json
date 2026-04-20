@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role-based access",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "number", "description": "Timestamp" },
+        "updatedAt": { "type": "number", "description": "Timestamp" }
+      },
+      "required": ["email", "role", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Travel booking or custom tour request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "packageId": { "type": "string", "description": "Optional if custom tour" },
+        "destination": { "type": "string" },
+        "travelDate": { "type": "string" },
+        "travelers": { "type": "number" },
+        "budget": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "cancelled"] },
+        "contactName": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "destination", "travelDate", "travelers", "status", "contactName", "contactPhone", "createdAt", "updatedAt"]
+    },
+    "Package": {
+      "title": "Package",
+      "description": "Travel Package maintained by Admin",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "location": { "type": "string" },
+        "imageSeed": { "type": "string" },
+        "price": { "type": "number" },
+        "rating": { "type": "number" },
+        "duration": { "type": "string" },
+        "type": { "type": "string", "enum": ["Domestic", "International"] },
+        "budget": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["title", "location", "price", "duration", "type", "budget", "isActive", "createdAt", "updatedAt"]
+    },
+    "Discount": {
+      "title": "Discount Code",
+      "description": "Discount codes for promotional purposes",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "type": { "type": "string", "enum": ["percentage", "fixed"] },
+        "value": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["code", "type", "value", "isActive", "createdAt", "updatedAt"]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Customer reviews and testimonials",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string" },
+        "content": { "type": "string" },
+        "rating": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["authorName", "content", "rating", "isActive", "createdAt", "updatedAt"]
+    },
+    "Gallery": {
+      "title": "Gallery Image",
+      "description": "Images for the public photo gallery",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["title", "imageUrl", "isActive", "createdAt", "updatedAt"]
+    },
+    "Setting": {
+      "title": "System Setting",
+      "description": "Key-value pairs for global configurations (SEO, etc.)",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "value": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["key", "value", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profile information and role"
+    },
+    "bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "All trip bookings and custom requests"
+    },
+    "packages/{packageId}": {
+      "schema": { "$ref": "#/entities/Package" },
+      "description": "Dynamic travel packages created by Admins"
+    },
+    "discounts/{discountId}": {
+      "schema": { "$ref": "#/entities/Discount" },
+      "description": "Discount codes"
+    },
+    "testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Customer reviews"
+    },
+    "gallery/{imageId}": {
+      "schema": { "$ref": "#/entities/Gallery" },
+      "description": "Photo gallery items"
+    },
+    "settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Setting" },
+      "description": "Global settings like SEO values"
+    }
+  }
+}
